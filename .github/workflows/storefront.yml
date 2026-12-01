@@ -1,0 +1,33 @@
+name: Storefront tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  storefront:
+    name: Signup, login, and checkout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm --filter @acme/api test
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Save browser failure traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: storefront-browser-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

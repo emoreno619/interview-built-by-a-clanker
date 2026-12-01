@@ -2,6 +2,7 @@
   "name": "agentic-personas-storefront",
   "private": true,
   "scripts": {
+    "test:e2e": "playwright test",
     "build": "turbo build",
     "dev": "turbo dev",
     "lint": "turbo lint",
@@ -9,6 +10,7 @@
     "clean": "turbo clean"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "turbo": "^2.4.0",
     "typescript": "^5.7.0"
   },
