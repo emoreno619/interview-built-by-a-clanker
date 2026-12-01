@@ -1,33 +1,41 @@
+import { useRef } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "~/lib/api";
+import { LoadError } from "~/components/LoadError";
 import { useAuth } from "~/lib/auth";
 import { queryClient } from "~/lib/queryClient";
 import { PersonaCard } from "~/components/PersonaCard";
-import type { Persona } from "@acme/shared";
+import { favoritesQuery } from "~/lib/shopperQueries";
 
 export const Route = createFileRoute("/favorites")({
   component: FavoritesPage,
 });
 
 function FavoritesPage() {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading, restoreFailed } = useAuth();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["favorites"],
-    queryFn: () => api.get<{ favorites: Persona[] }>("/favorites"),
-    enabled: !!user,
-  });
+  const { data, isLoading, isError, refetch } = useQuery(favoritesQuery(user?.id));
 
+  const removing = useRef(false);
   const removeFavorite = useMutation({
     mutationFn: (personaId: string) =>
       api.delete(`/favorites/${personaId}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["favorites"] });
+      return queryClient.invalidateQueries({ queryKey: favoritesQuery(user?.id).queryKey });
     },
+    onSettled: () => { removing.current = false; },
   });
 
-  if (!user) {
+  function remove(personaId: string) {
+    if (removing.current) return;
+    removing.current = true;
+    removeFavorite.mutate(personaId);
+  }
+
+  if (restoreFailed) return null;
+
+  if (!user && !isAuthLoading) {
     return (
       <div className="text-center py-16">
         <h2 className="text-2xl font-bold text-gray-900 mb-2">
@@ -43,7 +51,7 @@ function FavoritesPage() {
     );
   }
 
-  if (isLoading) {
+  if (isAuthLoading || isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {Array.from({ length: 3 }).map((_, i) => (
@@ -56,12 +64,17 @@ function FavoritesPage() {
     );
   }
 
+  if (isError) {
+    return <LoadError message="Couldn’t load your favorites." onRetry={() => refetch()} />;
+  }
+
   const favorites = data?.favorites ?? [];
 
   return (
     <div>
       <h1 className="text-3xl font-bold text-gray-900 mb-8">Your Favorites</h1>
 
+      {removeFavorite.error && <p role="alert" className="text-red-600">{removeFavorite.error.message}</p>}
       {favorites.length === 0 ? (
         <div className="text-center py-16">
           <p className="text-gray-500 text-lg mb-4">
@@ -80,8 +93,9 @@ function FavoritesPage() {
             <div key={persona.id} className="relative">
               <PersonaCard persona={persona} />
               <button
-                onClick={() => removeFavorite.mutate(persona.id)}
-                className="absolute top-4 right-4 p-2 bg-white rounded-full shadow hover:bg-gray-50 transition-colors"
+                disabled={removeFavorite.isPending}
+                onClick={() => remove(persona.id)}
+                className="absolute top-4 right-4 p-2 bg-white rounded-full shadow hover:bg-gray-50 transition-colors disabled:opacity-50"
                 title="Remove from favorites"
               >
                 <svg

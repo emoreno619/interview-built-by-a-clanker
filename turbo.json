@@ -6,8 +6,15 @@
       "outputs": ["dist/**"]
     },
     "dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
+    },
+    "@acme/api#dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["HOST", "JWT_SECRET"]
     },
     "lint": {
       "dependsOn": ["^build"]

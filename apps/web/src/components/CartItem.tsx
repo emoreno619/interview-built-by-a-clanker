@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import type { CartItem as CartItemType } from "@acme/shared";
+import { MAX_CART_QUANTITY, type CartItem as CartItemType } from "@acme/shared";
 
 interface CartItemProps {
   item: CartItemType;
+  disabled: boolean;
   onUpdateQuantity: (quantity: number) => void;
   onRemove: () => void;
 }
 
-export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
+export function CartItem({ item, disabled, onUpdateQuantity, onRemove }: CartItemProps) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-4">
       <Link
@@ -38,6 +39,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
 
       <div className="flex items-center gap-2">
         <button
+          disabled={disabled || item.quantity <= 1}
           onClick={() => onUpdateQuantity(item.quantity - 1)}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
         >
@@ -47,6 +49,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
           {item.quantity}
         </span>
         <button
+          disabled={disabled || item.quantity >= MAX_CART_QUANTITY}
           onClick={() => onUpdateQuantity(item.quantity + 1)}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
         >
@@ -59,6 +62,7 @@ export function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
           ${(item.persona.price * item.quantity).toFixed(2)}
         </p>
         <button
+          disabled={disabled}
           onClick={onRemove}
           className="text-sm text-red-500 hover:text-red-700 transition-colors mt-1"
         >

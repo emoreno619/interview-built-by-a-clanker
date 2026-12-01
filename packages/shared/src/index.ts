@@ -3,6 +3,7 @@ export {
   PersonaTier,
   personaSchema,
   personaFilterSchema,
+  favoriteInputSchema,
   type Persona,
   type PersonaFilter,
 } from "./schemas/persona.js";
@@ -18,6 +19,8 @@ export {
 } from "./schemas/auth.js";
 
 export {
+  MAX_CART_QUANTITY,
+  cartQuantitySchema,
   cartItemSchema,
   addToCartSchema,
   updateCartItemSchema,

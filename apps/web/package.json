@@ -12,12 +12,12 @@
   "dependencies": {
     "@acme/shared": "workspace:*",
     "@tanstack/react-query": "^5.62.0",
-    "@tanstack/react-router": "^1.92.0",
+    "@tanstack/react-router": "^1.170.46",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@tanstack/router-plugin": "^1.92.0",
+    "@tanstack/router-plugin": "^1.170.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@tailwindcss/vite": "^4.0.0",

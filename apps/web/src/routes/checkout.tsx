@@ -2,36 +2,39 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "~/lib/api";
+import { LoadError } from "~/components/LoadError";
 import { useAuth } from "~/lib/auth";
 import { queryClient } from "~/lib/queryClient";
-import type { Cart, Order } from "@acme/shared";
+import { cartQuery, ordersQuery } from "~/lib/shopperQueries";
+import type { Order } from "@acme/shared";
 
 export const Route = createFileRoute("/checkout")({
   component: CheckoutPage,
 });
 
 function CheckoutPage() {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading, restoreFailed } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
 
-  const { data: cart, isLoading } = useQuery({
-    queryKey: ["cart"],
-    queryFn: () => api.get<Cart>("/cart"),
-    enabled: !!user,
-  });
+  const { data: cart, isLoading, isError, refetch } = useQuery(cartQuery(user?.id));
 
   const checkout = useMutation({
     mutationFn: () => api.post<Order>("/checkout", { name, email }),
     onSuccess: (data) => {
       setOrder(data);
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: cartQuery(data.userId).queryKey }),
+        queryClient.invalidateQueries({ queryKey: ordersQuery(data.userId).queryKey }),
+      ]);
     },
   });
 
-  if (!user) {
+  if (restoreFailed) return null;
+
+  if (!user && !isAuthLoading) {
     return (
       <div className="text-center py-16">
         <h2 className="text-2xl font-bold text-gray-900 mb-2">
@@ -47,7 +50,7 @@ function CheckoutPage() {
     );
   }
 
-  if (order) {
+  if (order && order.userId === user?.id) {
     return (
       <div className="max-w-lg mx-auto text-center py-16">
         <div className="text-5xl mb-4">🎉</div>
@@ -61,21 +64,29 @@ function CheckoutPage() {
           Total: <span className="font-bold">${order.total.toFixed(2)}</span>
         </p>
         <p className="text-gray-500 mb-8">
-          Your agentic personas are being deployed to your workspace. You'll
-          receive a confirmation email at {order.customerEmail}.
+          Your order was recorded for {order.customerEmail}.
         </p>
-        <Link
-          to="/"
-          className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
-        >
-          Continue Shopping
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-5">
+          <Link
+            to="/orders"
+            className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+          >
+            View your orders
+          </Link>
+          <Link to="/" className="text-indigo-600 hover:text-indigo-700 font-medium">
+            Continue Shopping
+          </Link>
+        </div>
       </div>
     );
   }
 
-  if (isLoading) {
+  if (isAuthLoading || isLoading) {
     return <div className="animate-pulse h-96 bg-gray-100 rounded-xl" />;
+  }
+
+  if (isError) {
+    return <LoadError message="Couldn’t load your cart." onRetry={() => refetch()} />;
   }
 
   if (!cart || cart.items.length === 0) {

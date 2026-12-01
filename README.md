@@ -20,6 +20,19 @@ pnpm dev
 - Frontend: http://localhost:5173
 - API: http://localhost:3001
 
+## Browser tests
+
+With Node.js 24 and pnpm installed, run the following from the repository root.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+Playwright starts the built API and web app on ports 3001 and 5173. Local runs reuse the storefront if it is already running and create disposable shoppers. GitHub Actions starts fresh servers for each pull request and saves a Playwright trace if a browser test fails.
+
 ## Your Task
 
 There are bugs scattered throughout the frontend, backend, and shared packages. Some will be immediately obvious (build failures, runtime crashes), while others are more subtle (incorrect behavior, broken features).

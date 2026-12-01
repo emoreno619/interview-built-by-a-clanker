@@ -1,4 +1,4 @@
-import type { Persona, User, CartItem, Order } from "@acme/shared";
+import { MAX_CART_QUANTITY, type Persona, type User, type Order } from "@acme/shared";
 
 interface StoredUser extends User {
   passwordHash: string;
@@ -362,7 +362,7 @@ export const db = {
       }
 
       if (filters.minPrice !== undefined) {
-        results = results.filter((p) => p.price <= filters.minPrice!);
+        results = results.filter((p) => p.price >= filters.minPrice!);
       }
 
       if (filters.maxPrice !== undefined) {
@@ -394,8 +394,10 @@ export const db = {
     getById(id: string): StoredUser | undefined {
       return users.get(id);
     },
-    getByEmail(email: string): StoredUser | undefined {
-      return Array.from(users.values()).find((u) => u.email === email);
+    findByIdentifier(identifier: string): StoredUser[] {
+      return Array.from(users.values()).filter(
+        (user) => user.email === identifier || user.username.trim() === identifier
+      );
     },
     create(user: StoredUser): StoredUser {
       users.set(user.id, user);
@@ -412,13 +414,16 @@ export const db = {
     getById(id: string): CartEntry | undefined {
       return cartItems.get(id);
     },
-    add(userId: string, personaId: string, quantity: number): CartEntry {
+    add(userId: string, personaId: string, quantity: number): CartEntry | undefined {
       const existing = Array.from(cartItems.values()).find(
         (item) => item.userId === userId && item.personaId === personaId
       );
 
+      const combinedQuantity = (existing?.quantity ?? 0) + quantity;
+      if (combinedQuantity > MAX_CART_QUANTITY) return undefined;
+
       if (existing) {
-        existing.quantity += quantity;
+        existing.quantity = combinedQuantity;
         cartItems.set(existing.id, existing);
         return existing;
       }

@@ -1,22 +1,18 @@
 import { createRootRoute, Link, Outlet, useRouter } from "@tanstack/react-router";
 import { useAuth } from "~/lib/auth";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "~/lib/api";
-import type { Cart } from "@acme/shared";
+import { LoadError } from "~/components/LoadError";
+import { cartQuery } from "~/lib/shopperQueries";
 
 export const Route = createRootRoute({
   component: RootLayout,
 });
 
 function RootLayout() {
-  const { user, logout } = useAuth();
+  const { user, token, logout, restoreFailed, retrySession } = useAuth();
   const router = useRouter();
 
-  const { data: cart } = useQuery({
-    queryKey: ["cart-count"],
-    queryFn: () => api.get<Cart>("/cart"),
-    enabled: !!user,
-  });
+  const { data: cart } = useQuery(cartQuery(user?.id));
 
   const cartCount = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
@@ -24,7 +20,7 @@ function RootLayout() {
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-y-1 py-2">
             <div className="flex items-center gap-8">
               <Link to="/" className="flex items-center gap-2">
                 <span className="text-2xl">🤖</span>
@@ -54,7 +50,14 @@ function RootLayout() {
               {user ? (
                 <>
                   <Link
+                    to="/orders"
+                    className="text-sm font-medium text-gray-600 hover:text-gray-900 [&.active]:text-indigo-600"
+                  >
+                    Orders
+                  </Link>
+                  <Link
                     to="/cart"
+                    aria-label={cart ? `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"}
                     className="relative text-gray-600 hover:text-gray-900 p-2 transition-colors"
                   >
                     <svg
@@ -70,14 +73,14 @@ function RootLayout() {
                         d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z"
                       />
                     </svg>
-                    {cartCount > 0 && (
-                      <span className="absolute -top-1 -right-1 bg-indigo-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                    {cart && (
+                      <span className="absolute -top-1 -right-1 bg-indigo-600 text-white text-xs rounded-full min-w-5 px-1 h-5 flex items-center justify-center">
                         {cartCount}
                       </span>
                     )}
                   </Link>
                   <div className="flex items-center gap-3">
-                    <span className="text-sm text-gray-600">
+                    <span className="max-w-28 truncate text-sm text-gray-600 sm:max-w-none">
                       {user.username}
                     </span>
                     <button
@@ -91,7 +94,7 @@ function RootLayout() {
                     </button>
                   </div>
                 </>
-              ) : (
+              ) : !token && (
                 <div className="flex items-center gap-3">
                   <Link
                     to="/login"
@@ -113,7 +116,10 @@ function RootLayout() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <Outlet />
+        {restoreFailed && (
+          <LoadError message="Couldn’t restore your session." onRetry={retrySession} />
+        )}
+        <Outlet key={user?.id ?? "guest"} />
       </main>
     </div>
   );
