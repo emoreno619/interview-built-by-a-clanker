@@ -7,6 +7,11 @@ import { authenticate } from "../middleware/auth.js";
 export async function checkoutRoutes(app: FastifyInstance) {
   app.addHook("preHandler", authenticate);
 
+  app.get("/orders", async (request) => {
+    const { id: userId } = request.user as { id: string };
+    return { orders: db.orders.getByUserId(userId).reverse() };
+  });
+
   app.post("/checkout", async (request, reply) => {
     const { id: userId } = request.user as { id: string };
     const parsed = checkoutSchema.safeParse(request.body);

@@ -137,3 +137,36 @@ test("cart add, update, and checkout enforce the same quantity and cents total",
   assert.equal(placed.json<Order>().total, expected.total);
   assert.deepEqual(placed.json<Order>().items, expected.items);
 });
+
+test("order history requires a session and lists only the buyer’s orders, newest first", async () => {
+  assert.equal((await app.inject("/orders")).statusCode, 401);
+  const buyer = await signUp("order-history-buyer");
+  const neighbor = await signUp("order-history-neighbor");
+
+  async function history(shopper: typeof buyer) {
+    const result = await app.inject({ url: "/orders", headers: shopper.headers });
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers["cache-control"], "no-store");
+    return result.json<{ orders: Order[] }>().orders;
+  }
+  async function purchase(shopper: typeof buyer, quantity: number) {
+    const { headers } = shopper;
+    const added = await app.inject({
+      method: "POST", url: "/cart", headers, payload: { personaId: "p-001", quantity },
+    });
+    assert.equal(added.statusCode, 200);
+    // Both buyers use the same contact email; ownership follows the authenticated account.
+    const placed = await app.inject({
+      method: "POST", url: "/checkout", headers, payload: { name: "Recipient", email: neighbor.user.email },
+    });
+    assert.equal(placed.statusCode, 201);
+    return placed.json<Order>();
+  }
+
+  assert.deepEqual(await history(buyer), []);
+  const first = await purchase(buyer, 1);
+  const other = await purchase(neighbor, 2);
+  const latest = await purchase(buyer, 3);
+  assert.deepEqual(await history(buyer), [latest, first]);
+  assert.deepEqual(await history(neighbor), [other]);
+});

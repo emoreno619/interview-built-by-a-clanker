@@ -5,7 +5,7 @@ import { api } from "~/lib/api";
 import { LoadError } from "~/components/LoadError";
 import { useAuth } from "~/lib/auth";
 import { queryClient } from "~/lib/queryClient";
-import { cartQuery } from "~/lib/shopperQueries";
+import { cartQuery, ordersQuery } from "~/lib/shopperQueries";
 import type { Order } from "@acme/shared";
 
 export const Route = createFileRoute("/checkout")({
@@ -25,7 +25,10 @@ function CheckoutPage() {
     mutationFn: () => api.post<Order>("/checkout", { name, email }),
     onSuccess: (data) => {
       setOrder(data);
-      return queryClient.invalidateQueries({ queryKey: cartQuery(user?.id).queryKey });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: cartQuery(data.userId).queryKey }),
+        queryClient.invalidateQueries({ queryKey: ordersQuery(data.userId).queryKey }),
+      ]);
     },
   });
 
@@ -63,12 +66,17 @@ function CheckoutPage() {
         <p className="text-gray-500 mb-8">
           Your order was recorded for {order.customerEmail}.
         </p>
-        <Link
-          to="/"
-          className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
-        >
-          Continue Shopping
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-5">
+          <Link
+            to="/orders"
+            className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+          >
+            View your orders
+          </Link>
+          <Link to="/" className="text-indigo-600 hover:text-indigo-700 font-medium">
+            Continue Shopping
+          </Link>
+        </div>
       </div>
     );
   }

@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const switchSession = useCallback((token: string | null, user?: User) => {
     // A generation keeps credentials out of query keys and separates in-flight profile reads.
     const next = ++generation.current;
-    for (const key of ["session", "cart", "favorites"]) {
+    for (const key of ["session", "cart", "favorites", "orders"]) {
       queryClient.removeQueries({ queryKey: [key] });
     }
     if (user) queryClient.setQueryData(["session", next], user);

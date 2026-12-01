@@ -83,7 +83,7 @@ test("a returning shopper can check out their own cart", async ({ page }) => {
   await expect(page.getByText("Refactor Rex x2", { exact: true })).toBeVisible();
 
   await signOut(page);
-  await signUp(page);
+  const neighbor = await signUp(page);
   await nav.getByRole("link", { name: "Cart, 0 items" }).click();
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
   await nav.getByRole("link", { name: "Favorites" }).click();
@@ -94,6 +94,9 @@ test("a returning shopper can check out their own cart", async ({ page }) => {
   await submitLogin(page, shopper.username, shopper.password);
   await nav.getByRole("link", { name: "Favorites" }).click();
   await expect(page.getByRole("heading", { name: "Refactor Rex" })).toBeVisible();
+  const ordersLink = nav.getByRole("link", { name: "Orders", exact: true });
+  await ordersLink.click();
+  await expect(page.getByText("You haven’t placed any orders yet.")).toBeVisible();
   await nav.getByRole("link", { name: "Cart, 2 items" }).click();
   await expect(page.getByText("Refactor Rex x2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Proceed to Checkout" }).click();
@@ -116,9 +119,23 @@ test("a returning shopper can check out their own cart", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Order Confirmed!" })).toBeVisible();
   await expect(page.getByText(order.id, { exact: true })).toBeVisible();
   await expect(page.getByText("$99.98", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "View your orders" }).click();
+  await expect(page).toHaveURL(/\/orders$/);
+  await expect(page.getByRole("heading", { name: order.id, exact: true })).toBeVisible();
+  await expect(page.getByText("Qty 2 × $49.99")).toBeVisible();
+  await expect(page.getByText("$99.98", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: order.id, exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Cart, 0 items" }).click();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
+
+  await signOut(page);
+  await nav.getByRole("link", { name: "Sign in" }).click();
+  await submitLogin(page, neighbor.username, neighbor.password);
+  await ordersLink.click();
+  await expect(page.getByText("You haven’t placed any orders yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: order.id, exact: true })).toHaveCount(0);
 });
 
 test("a guest can filter the catalog and see the same price on the card and detail page", async ({ page }) => {
@@ -220,4 +237,27 @@ test("the cart and persona page enforce the per-persona quantity limit", async (
   await increase.click();
   await expect(increase).toBeDisabled();
   await expect(page.getByText("Refactor Rex x99", { exact: true })).toBeVisible();
+});
+
+test("orders supports guest access prompts, mobile navigation, and retry after a failed load", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const ordersURL = "http://localhost:3001/orders";
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url() === ordersURL) requests.push(request.url());
+  });
+  await page.goto("/orders");
+  const ordersLink = page.getByRole("navigation").getByRole("link", { name: "Orders", exact: true });
+  await expect(ordersLink).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sign in to view your orders" })).toBeVisible();
+  expect(requests).toHaveLength(0);
+
+  await signUp(page);
+  await page.route(ordersURL, (route) => route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } }));
+  await expect(ordersLink).toBeInViewport();
+  await ordersLink.click();
+  await expect(page.getByRole("alert")).toContainText("Couldn’t load your orders.");
+  await page.unroute(ordersURL);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("You haven’t placed any orders yet.")).toBeVisible();
 });

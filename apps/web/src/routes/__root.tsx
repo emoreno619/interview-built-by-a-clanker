@@ -20,7 +20,7 @@ function RootLayout() {
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-y-1 py-2">
             <div className="flex items-center gap-8">
               <Link to="/" className="flex items-center gap-2">
                 <span className="text-2xl">🤖</span>
@@ -50,6 +50,12 @@ function RootLayout() {
               {user ? (
                 <>
                   <Link
+                    to="/orders"
+                    className="text-sm font-medium text-gray-600 hover:text-gray-900 [&.active]:text-indigo-600"
+                  >
+                    Orders
+                  </Link>
+                  <Link
                     to="/cart"
                     aria-label={cart ? `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"}
                     className="relative text-gray-600 hover:text-gray-900 p-2 transition-colors"
@@ -74,7 +80,7 @@ function RootLayout() {
                     )}
                   </Link>
                   <div className="flex items-center gap-3">
-                    <span className="text-sm text-gray-600">
+                    <span className="max-w-28 truncate text-sm text-gray-600 sm:max-w-none">
                       {user.username}
                     </span>
                     <button
