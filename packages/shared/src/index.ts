@@ -19,6 +19,8 @@ export {
 } from "./schemas/auth.js";
 
 export {
+  MAX_CART_QUANTITY,
+  cartQuantitySchema,
   cartItemSchema,
   addToCartSchema,
   updateCartItemSchema,

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { CartItem as CartItemType } from "@acme/shared";
+import { MAX_CART_QUANTITY, type CartItem as CartItemType } from "@acme/shared";
 
 interface CartItemProps {
   item: CartItemType;
@@ -49,7 +49,7 @@ export function CartItem({ item, disabled, onUpdateQuantity, onRemove }: CartIte
           {item.quantity}
         </span>
         <button
-          disabled={disabled}
+          disabled={disabled || item.quantity >= MAX_CART_QUANTITY}
           onClick={() => onUpdateQuantity(item.quantity + 1)}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
         >

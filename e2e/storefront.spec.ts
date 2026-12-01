@@ -198,3 +198,26 @@ test("a shopper can retry session and cart failures without signing in again", a
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
 });
+
+test("the cart and persona page enforce the per-persona quantity limit", async ({ page }) => {
+  await signUp(page);
+  await page.goto("/personas/p-001");
+
+  // Seed a full cart through the normal add endpoint without clicking 99 times.
+  await page.route("**/cart", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    return route.continue({ postData: { personaId: "p-001", quantity: 99 } });
+  });
+  await page.getByRole("button", { name: "Add to Cart" }).click();
+  await expect(page.getByRole("button", { name: "Limit of 99 reached" })).toBeDisabled();
+  await page.unroute("**/cart");
+
+  await page.getByRole("link", { name: "Cart, 99 items", exact: true }).click();
+  const increase = page.getByRole("button", { name: "+", exact: true });
+  await expect(increase).toBeDisabled();
+  await page.getByRole("button", { name: "-", exact: true }).click();
+  await expect(increase).toBeEnabled();
+  await increase.click();
+  await expect(increase).toBeDisabled();
+  await expect(page.getByText("Refactor Rex x99", { exact: true })).toBeVisible();
+});

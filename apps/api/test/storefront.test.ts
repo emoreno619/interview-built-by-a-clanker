@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import Fastify from "fastify";
 import jwt from "@fastify/jwt";
-import type { AuthResponse, Cart, Order, Persona } from "@acme/shared";
+import { MAX_CART_QUANTITY, type AuthResponse, type Cart, type Order, type Persona } from "@acme/shared";
 import { authRoutes } from "../src/routes/auth.js";
+import { cartItems, db } from "../src/db.js";
 import { cartRoutes } from "../src/routes/cart.js";
 import { checkoutRoutes } from "../src/routes/checkout.js";
 import { favoriteRoutes } from "../src/routes/favorites.js";
@@ -98,4 +99,41 @@ test("rejected checkout preserves the cart and successful checkout clears only t
   assert.deepEqual(await cart(buyer), { items: [], total: 0 });
   assert.equal((await checkout(buyer.user.email)).statusCode, 400);
   assert.deepEqual(await cart(other), otherCart);
+});
+
+test("cart add, update, and checkout enforce the same quantity and cents total", async () => {
+  const { headers, user } = await signUp("quantity-shopper");
+  const add = (quantity: number) => app.inject({
+    method: "POST", url: "/cart", headers, payload: { personaId: "p-001", quantity },
+  });
+  const first = await add(MAX_CART_QUANTITY - 1);
+  assert.equal(first.statusCode, 200);
+  const { id } = first.json<Cart>().items[0];
+  const update = (quantity: number) => app.inject({
+    method: "PUT", url: `/cart/${id}`, headers, payload: { quantity },
+  });
+  const checkout = () => app.inject({
+    method: "POST", url: "/checkout", headers, payload: { name: "Shopper", email: user.email },
+  });
+
+  const additions = await Promise.all([add(1), add(1)]);
+  assert.deepEqual(additions.map((response) => response.statusCode).sort(), [200, 400]);
+  for (const quantity of [0, 1.5, MAX_CART_QUANTITY + 1]) {
+    assert.equal((await add(quantity)).statusCode, 400);
+    assert.equal((await update(quantity)).statusCode, 400);
+  }
+  const expected = (await app.inject({ url: "/cart", headers })).json<Cart>();
+  assert.equal(expected.items[0].quantity, MAX_CART_QUANTITY);
+  assert.equal(expected.total, (4999 * MAX_CART_QUANTITY) / 100);
+
+  // A pre-existing invalid entry must not be turned into an order.
+  cartItems.get(id)!.quantity = MAX_CART_QUANTITY + 1;
+  assert.equal((await checkout()).statusCode, 409);
+  assert.equal(db.orders.getByUserId(user.id).length, 0);
+  assert.equal((await update(MAX_CART_QUANTITY)).statusCode, 200);
+
+  const placed = await checkout();
+  assert.equal(placed.statusCode, 201);
+  assert.equal(placed.json<Order>().total, expected.total);
+  assert.deepEqual(placed.json<Order>().items, expected.items);
 });

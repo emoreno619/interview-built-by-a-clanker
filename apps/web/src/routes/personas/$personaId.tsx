@@ -6,7 +6,7 @@ import { useAuth } from "~/lib/auth";
 import { queryClient } from "~/lib/queryClient";
 import { cartQuery, favoritesQuery } from "~/lib/shopperQueries";
 import { StarRating } from "~/components/StarRating";
-import type { Persona, Cart } from "@acme/shared";
+import { MAX_CART_QUANTITY, type Persona, type Cart } from "@acme/shared";
 
 export const Route = createFileRoute("/personas/$personaId")({
   component: PersonaDetailPage,
@@ -23,6 +23,10 @@ function PersonaDetailPage() {
 
   const { data: favorites, isError: favoritesFailed, refetch: retryFavorites } = useQuery(favoritesQuery(user?.id));
   const isFavorited = favorites?.favorites.some((favorite) => favorite.id === personaId) ?? false;
+
+  const { data: cart } = useQuery(cartQuery(user?.id));
+  const cartItem = cart?.items.find((item) => item.personaId === personaId);
+  const atQuantityLimit = (cartItem?.quantity ?? 0) >= MAX_CART_QUANTITY;
 
   const addToCart = useMutation({
     mutationFn: () =>
@@ -165,10 +169,10 @@ function PersonaDetailPage() {
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => addToCart.mutate()}
-                  disabled={addToCart.isPending}
+                  disabled={addToCart.isPending || atQuantityLimit}
                   className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50"
                 >
-                  {addToCart.isPending ? "Adding..." : "Add to Cart"}
+                  {atQuantityLimit ? `Limit of ${MAX_CART_QUANTITY} reached` : addToCart.isPending ? "Adding..." : "Add to Cart"}
                 </button>
                 <button
                   onClick={() => toggleFavorite.mutate()}
