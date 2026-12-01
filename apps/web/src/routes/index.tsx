@@ -1,12 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "~/lib/api";
-import type { Persona } from "@acme/shared";
+import { personaFilterSchema, type Persona } from "@acme/shared";
 import { PersonaCard } from "~/components/PersonaCard";
+import { LoadError } from "~/components/LoadError";
 import { SearchBar } from "~/components/SearchBar";
 import { FilterPanel } from "~/components/FilterPanel";
 
-interface SearchParams {
+export interface SearchParams {
   q?: string;
   specialty?: string;
   tier?: string;
@@ -15,14 +16,25 @@ interface SearchParams {
   sort?: string;
 }
 
+function priceParam(value: unknown): number | undefined {
+  if (typeof value !== "number" && typeof value !== "string") return;
+  if (typeof value === "string" && !value.trim()) return;
+  const price = Number(value);
+  return Number.isFinite(price) ? price : undefined;
+}
+
+const filters = personaFilterSchema.shape;
+
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): SearchParams => ({
-    q: (search.q as string) || undefined,
-    specialty: (search.specialty as string) || undefined,
-    tier: (search.tier as string) || undefined,
-    minPrice: search.minPrice ? Number(search.minPrice) : undefined,
-    maxPrice: search.maxPrice ? Number(search.maxPrice) : undefined,
-    sort: (search.sort as string) || undefined,
+    q: typeof search.q === "number" || typeof search.q === "boolean"
+      ? String(search.q)
+      : filters.q.safeParse(search.q).data || undefined,
+    specialty: filters.specialty.safeParse(search.specialty).data,
+    tier: filters.tier.safeParse(search.tier).data,
+    minPrice: priceParam(search.minPrice),
+    maxPrice: priceParam(search.maxPrice),
+    sort: filters.sort.safeParse(search.sort).data,
   }),
   component: BrowsePage,
 });
@@ -35,12 +47,12 @@ function BrowsePage() {
   if (search.q) queryString.set("q", search.q);
   if (search.specialty) queryString.set("specialty", search.specialty);
   if (search.tier) queryString.set("tier", search.tier);
-  if (search.minPrice) queryString.set("minPrice", String(search.minPrice));
-  if (search.maxPrice) queryString.set("maxPrice", String(search.maxPrice));
+  if (search.minPrice !== undefined) queryString.set("minPrice", String(search.minPrice));
+  if (search.maxPrice !== undefined) queryString.set("maxPrice", String(search.maxPrice));
   if (search.sort) queryString.set("sort", search.sort);
 
-  const { data: personas = [], isLoading } = useQuery({
-    queryKey: ["personas"],
+  const { data: personas = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["personas", search],
     queryFn: () => {
       const qs = queryString.toString();
       return api.get<Persona[]>(`/personas${qs ? `?${qs}` : ""}`);
@@ -104,6 +116,8 @@ function BrowsePage() {
                 </div>
               ))}
             </div>
+          ) : isError ? (
+            <LoadError message="Couldn’t load the catalog." onRetry={() => refetch()} />
           ) : personas.length === 0 ? (
             <div className="text-center py-16">
               <p className="text-gray-500 text-lg">

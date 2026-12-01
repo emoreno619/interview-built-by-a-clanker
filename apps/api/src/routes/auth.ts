@@ -1,18 +1,23 @@
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
-import { registerSchema, loginSchema, type AuthResponse } from "@acme/shared";
+import { registerSchema, loginSchema, userSchema, type AuthResponse } from "@acme/shared";
 import { db } from "../db.js";
 import { authenticate } from "../middleware/auth.js";
 
-let userCounter = 0;
+const deriveKey = promisify<string, string, number, Buffer>(scrypt);
 
-function simpleHash(password: string): string {
-  let hash = 0;
-  for (let i = 0; i < password.length; i++) {
-    const char = password.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0;
-  }
-  return `hashed_${hash}`;
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString("hex");
+  const key = await deriveKey(password, salt, 64);
+  return `${salt}:${key.toString("hex")}`;
+}
+
+async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const [salt, digest] = storedHash.split(":");
+  const expected = Buffer.from(digest, "hex");
+  const actual = await deriveKey(password, salt, expected.length);
+  return timingSafeEqual(actual, expected);
 }
 
 export async function authRoutes(app: FastifyInstance) {
@@ -24,22 +29,26 @@ export async function authRoutes(app: FastifyInstance) {
 
     const { username, email, password } = parsed.data;
 
-    if (db.users.getByEmail(email)) {
-      return reply.status(409).send({ error: "Email already registered" });
+    const passwordHash = await hashPassword(password);
+    if (db.users.findByIdentifier(email).length > 0) {
+      return reply.status(409).send({ error: "Email already in use" });
+    }
+    if (db.users.findByIdentifier(username).length > 0) {
+      return reply.status(409).send({ error: "Username already in use" });
     }
 
-    const id = `user-${++userCounter}`;
+    const id = randomUUID();
     const user = db.users.create({
       id,
       username,
       email,
-      passwordHash: simpleHash(password),
+      passwordHash,
     });
 
     const token = app.jwt.sign({ id: user.id, email: user.email });
     const response: AuthResponse = {
       token,
-      user: { id: user.id, username: user.username, email: user.email },
+      user: userSchema.parse(user),
     };
 
     return reply.status(201).send(response);
@@ -51,17 +60,19 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.flatten() });
     }
 
-    const { email, password } = parsed.data;
-    const user = db.users.getByEmail(email);
+    const { identifier, password } = parsed.data;
+    const matches = db.users.findByIdentifier(identifier);
+    // Older accounts could share a username. Their registered emails stay unambiguous.
+    const user = matches.length === 1 ? matches[0] : matches.find((u) => u.email === identifier);
 
-    if (!user || user.passwordHash !== simpleHash(password)) {
-      return reply.status(401).send({ error: "Invalid email or password" });
+    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+      return reply.status(401).send({ error: "Invalid username, email, or password" });
     }
 
     const token = app.jwt.sign({ id: user.id, email: user.email });
-    const response = {
+    const response: AuthResponse = {
       token,
-      user: { id: user.id, email: user.email },
+      user: userSchema.parse(user),
     };
 
     return response;
@@ -76,7 +87,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!user) {
         return reply.status(404).send({ error: "User not found" });
       }
-      return { id: user.id, username: user.username, email: user.email };
+      return userSchema.parse(user);
     }
   );
 }

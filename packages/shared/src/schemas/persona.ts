@@ -36,6 +36,8 @@ export const personaSchema = z.object({
   tier: z.enum(["Starter", "Pro", "Enterprise"]),
 });
 
+export const favoriteInputSchema = z.object({ personaId: z.string().min(1) });
+
 export type Persona = z.infer<typeof personaSchema>;
 
 export const personaFilterSchema = z.object({

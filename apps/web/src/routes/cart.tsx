@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "~/lib/api";
+import { LoadError } from "~/components/LoadError";
 import { useAuth } from "~/lib/auth";
 import { queryClient } from "~/lib/queryClient";
+import { cartQuery } from "~/lib/shopperQueries";
 import { CartItem } from "~/components/CartItem";
 import type { Cart } from "@acme/shared";
 
@@ -11,31 +13,29 @@ export const Route = createFileRoute("/cart")({
 });
 
 function CartPage() {
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading, restoreFailed } = useAuth();
   const navigate = useNavigate();
 
-  const { data: cart, isLoading } = useQuery({
-    queryKey: ["cart"],
-    queryFn: () => api.get<Cart>("/cart"),
-    enabled: !!user,
-  });
+  const { data: cart, isLoading, isError, refetch } = useQuery(cartQuery(user?.id));
 
   const updateQuantity = useMutation({
     mutationFn: ({ itemId, quantity }: { itemId: string; quantity: number }) =>
       api.put<Cart>(`/cart/${itemId}`, { quantity }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      return queryClient.invalidateQueries({ queryKey: cartQuery(user?.id).queryKey });
     },
   });
 
   const removeItem = useMutation({
     mutationFn: (itemId: string) => api.delete<Cart>(`/cart/${itemId}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      return queryClient.invalidateQueries({ queryKey: cartQuery(user?.id).queryKey });
     },
   });
 
-  if (!user) {
+  if (restoreFailed) return null;
+
+  if (!user && !isAuthLoading) {
     return (
       <div className="text-center py-16">
         <h2 className="text-2xl font-bold text-gray-900 mb-2">
@@ -51,7 +51,7 @@ function CartPage() {
     );
   }
 
-  if (isLoading) {
+  if (isAuthLoading || isLoading) {
     return (
       <div className="animate-pulse space-y-4">
         {Array.from({ length: 3 }).map((_, i) => (
@@ -59,6 +59,10 @@ function CartPage() {
         ))}
       </div>
     );
+  }
+
+  if (isError) {
+    return <LoadError message="Couldn’t load your cart." onRetry={() => refetch()} />;
   }
 
   if (!cart || cart.items.length === 0) {
@@ -86,10 +90,16 @@ function CartPage() {
 
       <div className="flex flex-col lg:flex-row gap-8">
         <div className="flex-1 space-y-4">
+          {(updateQuantity.error || removeItem.error) && (
+            <p role="alert" className="text-red-600">
+              {updateQuantity.error?.message ?? removeItem.error?.message}
+            </p>
+          )}
           {cart.items.map((item) => (
             <CartItem
               key={item.id}
               item={item}
+              disabled={updateQuantity.isPending || removeItem.isPending}
               onUpdateQuantity={(quantity) =>
                 updateQuantity.mutate({ itemId: item.id, quantity })
               }
@@ -122,6 +132,7 @@ function CartPage() {
               </span>
             </div>
             <button
+              disabled={updateQuantity.isPending || removeItem.isPending}
               onClick={() => navigate({ to: "/checkout" })}
               className="mt-6 w-full bg-indigo-600 text-white py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
             >

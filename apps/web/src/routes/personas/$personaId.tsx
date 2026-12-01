@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { api } from "~/lib/api";
+import { LoadError } from "~/components/LoadError";
+import { api, ApiError } from "~/lib/api";
 import { useAuth } from "~/lib/auth";
 import { queryClient } from "~/lib/queryClient";
+import { cartQuery, favoritesQuery } from "~/lib/shopperQueries";
 import { StarRating } from "~/components/StarRating";
 import type { Persona, Cart } from "@acme/shared";
 
@@ -12,38 +14,31 @@ export const Route = createFileRoute("/personas/$personaId")({
 
 function PersonaDetailPage() {
   const { personaId } = Route.useParams();
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading, restoreFailed } = useAuth();
 
-  const { data: persona, isLoading } = useQuery({
+  const { data: persona, isLoading, error, refetch } = useQuery({
     queryKey: ["persona", personaId],
     queryFn: () => api.get<Persona>(`/personas/${personaId}`),
   });
 
-  const { data: favorites = [] } = useQuery({
-    queryKey: ["favorites"],
-    queryFn: async () => {
-      const res = await api.get<{ favorites: Persona[] }>("/favorites");
-      return res.favorites.map((p) => p.id);
-    },
-  });
-
-  const isFavorited = favorites.includes(personaId);
+  const { data: favorites, isError: favoritesFailed, refetch: retryFavorites } = useQuery(favoritesQuery(user?.id));
+  const isFavorited = favorites?.favorites.some((favorite) => favorite.id === personaId) ?? false;
 
   const addToCart = useMutation({
     mutationFn: () =>
       api.post<Cart>("/cart", { personaId, quantity: 1 }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      return queryClient.invalidateQueries({ queryKey: cartQuery(user?.id).queryKey });
     },
   });
 
   const toggleFavorite = useMutation({
     mutationFn: () =>
-      !isFavorited
+      isFavorited
         ? api.delete(`/favorites/${personaId}`)
         : api.post("/favorites", { personaId }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["favorites"] });
+      return queryClient.invalidateQueries({ queryKey: favoritesQuery(user?.id).queryKey });
     },
   });
 
@@ -55,6 +50,10 @@ function PersonaDetailPage() {
         <div className="h-64 bg-gray-200 rounded" />
       </div>
     );
+  }
+
+  if (error && !(error instanceof ApiError && error.status === 404)) {
+    return <LoadError message="Couldn’t load this persona." onRetry={() => refetch()} />;
   }
 
   if (!persona) {
@@ -173,7 +172,9 @@ function PersonaDetailPage() {
                 </button>
                 <button
                   onClick={() => toggleFavorite.mutate()}
-                  disabled={toggleFavorite.isPending}
+                  disabled={!favorites || toggleFavorite.isPending}
+                  aria-label={isFavorited ? "Remove from favorites" : "Save to favorites"}
+                  aria-pressed={isFavorited}
                   className="p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors disabled:opacity-50"
                 >
                   <svg
@@ -193,7 +194,17 @@ function PersonaDetailPage() {
               </div>
             )}
 
-            {!user && (
+            {user && favoritesFailed && (
+              <LoadError message="Couldn’t load your favorites." onRetry={() => retryFavorites()} />
+            )}
+
+            {(addToCart.error || toggleFavorite.error) && (
+              <p role="alert" className="mt-2 text-red-600">
+                {addToCart.error?.message ?? toggleFavorite.error?.message}
+              </p>
+            )}
+
+            {!user && !isAuthLoading && !restoreFailed && (
               <p className="text-gray-500 text-sm">
                 <Link to="/login" className="text-indigo-600 hover:text-indigo-700">
                   Sign in

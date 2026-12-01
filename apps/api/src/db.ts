@@ -362,7 +362,7 @@ export const db = {
       }
 
       if (filters.minPrice !== undefined) {
-        results = results.filter((p) => p.price <= filters.minPrice!);
+        results = results.filter((p) => p.price >= filters.minPrice!);
       }
 
       if (filters.maxPrice !== undefined) {
@@ -394,8 +394,10 @@ export const db = {
     getById(id: string): StoredUser | undefined {
       return users.get(id);
     },
-    getByEmail(email: string): StoredUser | undefined {
-      return Array.from(users.values()).find((u) => u.email === email);
+    findByIdentifier(identifier: string): StoredUser[] {
+      return Array.from(users.values()).filter(
+        (user) => user.email === identifier || user.username.trim() === identifier
+      );
     },
     create(user: StoredUser): StoredUser {
       users.set(user.id, user);

@@ -3,6 +3,7 @@ export {
   PersonaTier,
   personaSchema,
   personaFilterSchema,
+  favoriteInputSchema,
   type Persona,
   type PersonaFilter,
 } from "./schemas/persona.js";
