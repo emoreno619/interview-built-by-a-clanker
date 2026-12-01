@@ -78,6 +78,7 @@ test("a returning shopper can check out their own cart", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Remove from favorites" })).toBeVisible();
   await page.getByRole("button", { name: "Add to Cart" }).click();
   await nav.getByRole("link", { name: "Cart, 1 item", exact: true }).click();
+  await expect(page.getByRole("button", { name: "-", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "+", exact: true }).click();
   await expect(page.getByText("Refactor Rex x2", { exact: true })).toBeVisible();
 
@@ -117,5 +118,83 @@ test("a returning shopper can check out their own cart", async ({ page }) => {
   await expect(page.getByText("$99.98", { exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Cart, 0 items" }).click();
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
+});
+
+test("a guest can filter the catalog and see the same price on the card and detail page", async ({ page }) => {
+  const privateRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.resourceType() === "fetch" && ["/cart", "/favorites"].includes(path)) {
+      privateRequests.push(path);
+    }
+  });
+  await page.goto("/?minPrice=invalid&specialty=Design");
+  const priya = page.getByRole("link", { name: /Pixel Perfect Priya/ });
+  const rex = page.getByRole("link", { name: /Refactor Rex/ });
+  await expect(priya).toBeVisible();
+  await expect(rex).toHaveCount(0);
+  await page.getByRole("button", { name: "Engineering", exact: true }).click();
+  await expect(rex).toContainText("$49.99/mo");
+  await expect(priya).toHaveCount(0);
+  const gradientIds = await page.locator("linearGradient").evaluateAll((nodes) => nodes.map((n) => n.id));
+  expect(gradientIds.length).toBeGreaterThan(1);
+  expect(new Set(gradientIds).size).toBe(gradientIds.length);
+
+  await rex.click();
+  await expect(page.getByText("$49.99", { exact: true })).toBeVisible();
+  await expect(page.getByText(/to add to cart or save as favorite/)).toBeVisible();
+  expect(privateRequests).toEqual([]);
+});
+
+test("double-clicking Remove sends one DELETE and updates both favorites views", async ({ page }) => {
+  await signUp(page);
+  await page.goto("/personas/p-001");
+  await page.getByRole("button", { name: "Save to favorites" }).click();
+  await expect(page.getByRole("button", { name: "Remove from favorites" })).toBeEnabled();
+  await page.getByRole("link", { name: "Favorites", exact: true }).click();
+  const remove = page.getByRole("button", { name: "Remove from favorites" });
+  const pending = Promise.withResolvers<void>();
+  let deletions = 0;
+  await page.route("**/favorites/p-001", async (route) => {
+    if (route.request().method() === "DELETE") {
+      deletions++;
+      await pending.promise;
+    }
+    await route.continue();
+  });
+  try {
+    await remove.dblclick();
+    await expect(remove).toBeDisabled();
+  } finally {
+    pending.resolve();
+  }
+  await expect(page.getByText("You haven't favorited any personas yet.")).toBeVisible();
+  expect(deletions).toBe(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Save to favorites" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a shopper can retry session and cart failures without signing in again", async ({ page }) => {
+  const shopper = await signUp(page);
+  await page.getByRole("link", { name: "Cart, 0 items" }).click();
+  await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
+  const profileURL = "**/auth/me";
+  const cartURL = "http://localhost:3001/cart";
+  const outage = { status: 503, json: { error: "Temporarily unavailable" } };
+  await page.route(profileURL, (route) => route.fulfill(outage));
+  await page.route(cartURL, (route) => route.fulfill(outage));
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Couldn’t restore your session");
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
+
+  await page.unroute(profileURL);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("navigation").getByText(shopper.username, { exact: true })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Couldn’t load your cart");
+  await expect(page.getByRole("heading", { name: "Your cart is empty" })).toHaveCount(0);
+  await page.unroute(cartURL);
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Your cart is empty" })).toBeVisible();
 });
